@@ -29,7 +29,7 @@ def predict_rubert(
     """Вычислить цены на тесте с сохранёнными весами и порогом RuBERT.
 
     Параметры:
-        test_path: Путь к test.csv организатора.
+        test_path: Путь к test.csv.
         checkpoint_path: Файл .pt с весами модели и порогом, выбранным по F1.
         output_path: Путь к выходному CSV.
         buyer_only: Выбрать RuBERT-tiny2 и оставить только реплики покупателя.
