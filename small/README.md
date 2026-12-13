@@ -25,6 +25,6 @@ flowchart LR
 Подготовьте ядро Jupyter. Инференс работает на CPU и CUDA. [Запуск ядра](../README.md#запуск)
 
 - **Инференс.** Положите `test.csv` в `data/` и загрузите `weights/rubert-tiny2.pt` командой `git lfs pull`. Оставьте `run_training = False` и выполните все ячейки. [Ноутбук](solution.ipynb)
-- **Обучение.** Добавьте `train.csv` и `val.csv` в `data/`, поставьте `run_training = True` и выполните все ячейки. Ноутбук сохранит лучший чекпойнт в `work/small/best_checkpoint.pt`.
+- **Обучение.** Положите `train.csv`, `val.csv` и `test.csv` в `data/`, поставьте `run_training = True` и выполните все ячейки. Ноутбук сохранит лучший чекпойнт в `work/small/best_checkpoint.pt` и построит ответ для теста.
 
 Оба режима записывают `work/small/answer.csv`. Для инференса своим чекпойнтом укажите его в `checkpoint_path`.

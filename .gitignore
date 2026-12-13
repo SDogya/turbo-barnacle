@@ -10,4 +10,5 @@
 *.zip
 *.pt
 !/weights/*.pt
+!/weights/README.md
 *.safetensors
