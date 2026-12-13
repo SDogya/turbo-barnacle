@@ -17,7 +17,7 @@ from transformers import (
 )
 from transformers.tokenization_utils_base import BatchEncoding
 
-from .spans import encode_dialogue, label_dialogue
+from .spans import encode_dialogue
 
 MAX_ANSWER_TOKENS = 24
 
@@ -27,7 +27,7 @@ def _lattice(
     inputs: dict[str, torch.Tensor],
     turns: torch.Tensor,
     cls: torch.Tensor,
-    projections: tuple[torch.nn.Linear, torch.nn.Linear] | None,
+    projections: tuple[torch.nn.Linear, torch.nn.Linear],
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Оценить пары токенов, лежащие внутри одной реплики покупателя.
 
@@ -36,7 +36,7 @@ def _lattice(
         inputs: Токены и маски одного пакета диалогов на устройстве модели.
         turns: Номер реплики покупателя для каждого токена. Ноль пропускаем.
         cls: Позиции CLS для оценки ответа NONE.
-        projections: Две проекции границ. None использует сумму независимых оценок.
+        projections: Две обученные проекции границ.
 
     Возвращает:
         Оценки пар токенов, маска допустимых пар и оценки NONE.
@@ -54,14 +54,12 @@ def _lattice(
         & (ends < length)
     )
     scores = logits[:, :, 0, None] + logits[:, safe, 1]
-    if projections is not None:
-        u, v = projections
-        left, right = u(hidden), v(hidden)
-        scores = scores + (left[:, :, None, :] * right[:, safe, :]).sum(-1)
+    u, v = projections
+    left, right = u(hidden), v(hidden)
+    scores = scores + (left[:, :, None, :] * right[:, safe, :]).sum(-1)
     rows = torch.arange(batch, device=device)
     null = logits[rows, cls, 0] + logits[rows, cls, 1]
-    if projections is not None:
-        null = null + (u(hidden)[rows, cls] * v(hidden)[rows, cls]).sum(-1)
+    null = null + (u(hidden)[rows, cls] * v(hidden)[rows, cls]).sum(-1)
     return scores, valid, null
 
 
@@ -71,7 +69,7 @@ def _infer_spans(
     tokenizer: PreTrainedTokenizerBase,
     collator: DataCollatorWithPadding,
     device: torch.device,
-    projections: tuple[torch.nn.Linear, torch.nn.Linear] | None,
+    projections: tuple[torch.nn.Linear, torch.nn.Linear],
 ) -> list[tuple[str, float]]:
     """Найти лучший фрагмент и его отрыв от ответа NONE для каждого диалога.
 
@@ -81,12 +79,11 @@ def _infer_spans(
         tokenizer: Токенизатор этой модели.
         collator: Функция дополнения токенов до одной длины.
         device: Устройство модели.
-        projections: Две проекции для совместной оценки границ. None использует независимые оценки.
+        projections: Две обученные проекции для совместной оценки границ.
     """
     model.eval()
-    if projections is not None:
-        for projection in projections:
-            projection.eval()
+    for projection in projections:
+        projection.eval()
     eval_batch_size = 32
     outputs = []
     for base in range(0, len(frame), eval_batch_size):
@@ -201,12 +198,7 @@ def train_joint_span(
 
     train_features = []
     for row in train_df.itertuples(index=False):
-        prepared = encode_dialogue(tokenizer, row)
-        labeled = label_dialogue(prepared, row.target)
-        if labeled is None:
-            continue
-        inputs, gold_start, gold_end = labeled
-        _, offsets, turns, cls, _ = prepared
+        inputs, offsets, turns, cls, _ = encode_dialogue(tokenizer, row)
         turn_ids = [0] * len(offsets)
         gold_spans = []
         for turn_id, (start, end, text) in enumerate(turns, start=1):
@@ -238,7 +230,6 @@ def train_joint_span(
                     at = text.find(row.target, at + 1)
         if row.target == "NONE":
             gold_spans.append((cls, cls))
-        inputs["start_positions"], inputs["end_positions"] = gold_start, gold_end
         gold_spans = [(a, b) for a, b in gold_spans if b - a < MAX_ANSWER_TOKENS]
         if gold_spans:
             train_features.append((inputs, turn_ids, gold_spans, cls))
@@ -330,8 +321,6 @@ def train_joint_span(
     v.train()
     for batch, turns, gold, cls in loader:
         batch = {key: value.to(device) for key, value in batch.items()}
-        batch.pop("start_positions")
-        batch.pop("end_positions")
         turns, cls = turns.to(device), cls.to(device)
         optimizer.zero_grad()
         with torch.autocast(device_type="cuda", dtype=torch.float16):
