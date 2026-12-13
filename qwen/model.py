@@ -159,12 +159,14 @@ def infer(
     model.eval()
     predictions, confidence = [], []
     rows = list(frame.itertuples(index=False))
+
     for base in range(0, len(rows), BATCH):
         chunk = rows[base : base + BATCH]
         ids = [prompt_ids(tokenizer, row) for row in chunk]
         batch = tokenizer.pad(
             [{"input_ids": item} for item in ids], padding=True, return_tensors="pt"
         ).to(device)
+
         with torch.no_grad():
             output = model.generate(
                 **batch,
@@ -175,6 +177,7 @@ def infer(
                 use_cache=True,
                 pad_token_id=tokenizer.pad_token_id,
             )
+
         generated = output.sequences[:, batch["input_ids"].shape[1] :]
         for i, row in enumerate(chunk):
             tokens, logps = [], []
@@ -185,6 +188,7 @@ def infer(
                 logps.append(
                     float(F.log_softmax(output.scores[j][i].float(), dim=-1)[token])
                 )
+
             raw = tokenizer.decode(tokens, skip_special_tokens=True).strip()
             value = restore(raw, row.payload)
             predictions.append(value)
@@ -193,6 +197,7 @@ def infer(
                 if logps and (raw == "NONE" or value != "NONE")
                 else float("-inf")
             )
+
         if base % 200 == 0:
             print(
                 f"{label} rows={min(base + len(chunk), len(rows))}/{len(rows)} elapsed={time.monotonic() - started:.1f}s",
@@ -225,6 +230,7 @@ def load_qwen(
         torch_dtype=torch.bfloat16,
         attn_implementation="sdpa",
     ).to(device)
+
     for parameter in model.parameters():
         parameter.requires_grad_(False)
     for layer in model.model.layers[-24:]:
@@ -234,6 +240,7 @@ def load_qwen(
         ]:
             for name in names:
                 setattr(module, name, LoRA(getattr(module, name)))
+
     if training:
         model.gradient_checkpointing_enable(
             gradient_checkpointing_kwargs={"use_reentrant": False}

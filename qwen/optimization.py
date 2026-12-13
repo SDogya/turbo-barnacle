@@ -82,17 +82,20 @@ def fit_epoch(
     optimizer.zero_grad()
     order = np.random.default_rng(seed).permutation(len(rows))
     accumulated = updates = batches = 0
+
     for base in range(0, len(order), BATCH):
         batch = train_batch(
             tokenizer, [rows[index] for index in order[base : base + BATCH]], device
         )
         if batch is None:
             continue
+
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
             loss = target_loss(model, batch)
         (loss / ACCUMULATION).backward()
         accumulated += 1
         batches += 1
+
         seen = min(base + BATCH, len(rows))
         if accumulated == ACCUMULATION or seen == len(rows):
             optimizer.step()
@@ -103,6 +106,7 @@ def fit_epoch(
                 break
         if progress is not None and batches % 100 == 0:
             print(f"{progress} batches={batches} loss={loss.item():.4f}", flush=True)
+
     if accumulated:
         optimizer.step()
         optimizer.zero_grad()

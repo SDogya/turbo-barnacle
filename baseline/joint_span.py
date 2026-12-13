@@ -44,6 +44,7 @@ def _lattice(
     device = turns.device
     hidden = model.bert(**inputs).last_hidden_state
     logits = model.qa_outputs(hidden)
+
     batch, length = turns.shape
     starts = torch.arange(length, device=device)[:, None]
     ends = starts + torch.arange(MAX_ANSWER_TOKENS, device=device)[None, :]
@@ -53,10 +54,12 @@ def _lattice(
         & (turns[:, :, None] == turns[:, safe])
         & (ends < length)
     )
+
     scores = logits[:, :, 0, None] + logits[:, safe, 1]
     u, v = projections
     left, right = u(hidden), v(hidden)
     scores = scores + (left[:, :, None, :] * right[:, safe, :]).sum(-1)
+
     rows = torch.arange(batch, device=device)
     null = logits[rows, cls, 0] + logits[rows, cls, 1]
     null = null + (u(hidden)[rows, cls] * v(hidden)[rows, cls]).sum(-1)
@@ -101,6 +104,7 @@ def _infer_spans(
                     if right > left >= start and right <= end:
                         ids[i] = turn_id
             turn_ids.append(ids)
+
         turns = torch.tensor(turn_ids, device=device)
         cls = torch.tensor([item[3] for item in encoded], device=device)
         inputs = {key: value.to(device) for key, value in batch.items()}
@@ -110,6 +114,7 @@ def _infer_spans(
             best, indices = (
                 margins.masked_fill(~valid, float("-inf")).flatten(1).max(dim=1)
             )
+
         for i, (_, offsets, _, _, text) in enumerate(encoded):
             if not torch.isfinite(best[i]):
                 outputs.append(("NONE", float("-inf")))
@@ -201,6 +206,7 @@ def train_joint_span(
         inputs, offsets, turns, cls, _ = encode_dialogue(tokenizer, row)
         turn_ids = [0] * len(offsets)
         gold_spans = []
+
         for turn_id, (start, end, text) in enumerate(turns, start=1):
             for i, (left, right) in enumerate(offsets):
                 if right > left >= start and right <= end:
@@ -228,6 +234,7 @@ def train_joint_span(
                     if first is not None and last is not None and first <= last:
                         gold_spans.append((first, last))
                     at = text.find(row.target, at + 1)
+
         if row.target == "NONE":
             gold_spans.append((cls, cls))
         gold_spans = [(a, b) for a, b in gold_spans if b - a < MAX_ANSWER_TOKENS]

@@ -182,6 +182,7 @@ def train_rubert(
     train_loader = DataLoader(
         features, batch_size=batch_size, shuffle=True, collate_fn=collator
     )
+
     val_encoded = [
         encode_dialogue(tokenizer, row, buyer_only=buyer_only)
         for row in val_df.itertuples(index=False)
@@ -232,6 +233,7 @@ def train_rubert(
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     best_macro = -1.0
+
     for epoch in range(1, epoch_limit + 1):
         model.train()
         losses = []
@@ -242,8 +244,10 @@ def train_rubert(
             loss.backward()
             optimizer.step()
             losses.append(loss.item())
+
         val_outputs = predict_spans(model, collator, val_encoded, device)
         threshold, macro, scores = tune_threshold(val_outputs)
+
         if macro > best_macro:
             best_macro = macro
             checkpoint = {
@@ -257,6 +261,7 @@ def train_rubert(
                 },
             }
             torch.save(checkpoint, output_dir / "best_checkpoint.pt")
+
         print(
             f"epoch={epoch} loss={np.mean(losses):.4f} "
             f"val_macro_f1={macro:.6f} services_f1={scores['Services']:.6f}"
@@ -270,6 +275,7 @@ def train_rubert(
     print(f"selected_epoch={best_epoch} threshold={best_threshold:.8f}")
     print("val_f1:", best_scores)
     print(f"val_macro_f1={best_macro:.6f}")
+
     test_encoded = [
         encode_dialogue(tokenizer, row, buyer_only=buyer_only)
         for row in test_df.itertuples(index=False)

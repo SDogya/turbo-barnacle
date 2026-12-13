@@ -58,6 +58,7 @@ def encode_dialogue(
         if not message["side"]:
             turns.append((start, start + len(message_text), message_text))
     text = "".join(pieces)
+
     encoded = tokenizer(
         text, truncation=True, max_length=512, return_offsets_mapping=True
     )
@@ -183,14 +184,17 @@ def predict_spans(
     """
     predictions: list[ScoredSpan] = []
     model.eval()
+
     for base in range(0, len(encoded_rows), 32):
         rows = encoded_rows[base : base + 32]
         batch = collator([row[0] for row in rows])
         inputs = {key: value.to(device) for key, value in batch.items()}
         with torch.no_grad():
             output = model(**inputs)
+
         starts = output.start_logits.cpu().numpy()
         ends = output.end_logits.cpu().numpy()
+
         for index, row in enumerate(rows):
             best_text, best_margin = "NONE", float("-inf")
             for text, margin in scored_spans(row, starts[index], ends[index]):
