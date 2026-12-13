@@ -1,0 +1,13 @@
+/data
+/weights/*
+/models/
+/work/
+/.venv*/
+/.env*
+**/.ipynb_checkpoints/
+**/__pycache__/
+*.csv
+*.zip
+*.pt
+!/weights/*.pt
+*.safetensors

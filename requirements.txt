@@ -1,0 +1,8 @@
+numpy==2.5.2
+pandas==3.0.5
+transformers==5.22.1
+accelerate==1.16.0
+tokenizers==0.23.3
+huggingface-hub==2.4.0
+safetensors
+ipykernel
